@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+
+	"github.com/gorilla/mux"
 )
 
 type (
@@ -24,76 +26,101 @@ type (
 		Phone     string `json:"Phone"`
 	}
 
-	ErrorResponse struct {
-		Message string `json:"message"`
-		Code    int    `json:"code"`
+	Response struct {
+		Status int         `json:"status"`
+		Data   interface{} `json:"data,omitempty"`
+		Err    string      `json:"error,omitempty"`
+		//Meta   *meta.Meta  `json:"meta,omitempty"`
 	}
 )
 
-func MakeEndPoints() Endpoint {
+func MakeEndPoints(s Service) Endpoint {
 	return Endpoint{
-		CreateUser:  makeCreateUser(),
-		GetUsers:    makeGetUser(),
-		GetallUsers: makeGetAllUser(),
-		UpdateUser:  makeUpdateUser(),
-		DeleteUser:  makeDeleteUser(),
+		CreateUser:  makeCreateUser(s),
+		GetUsers:    makeGetUser(s),
+		GetallUsers: makeGetAllUser(s),
+		UpdateUser:  makeUpdateUser(s),
+		DeleteUser:  makeDeleteUser(s),
 	}
 }
 
-func makeCreateUser() Controller {
+func makeCreateUser(s Service) Controller {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req CreateUserRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			w.WriteHeader(http.StatusBadRequest)
-			json.NewEncoder(w).Encode(ErrorResponse{
-				Message: "Invalid request body",
-				Code:    http.StatusBadRequest,
+			json.NewEncoder(w).Encode(Response{
+				Err:    "Invalid request body",
+				Status: http.StatusBadRequest,
 			})
 			return
 		}
 		if req.FirstName == "" {
 			w.WriteHeader(http.StatusBadRequest)
-			json.NewEncoder(w).Encode(ErrorResponse{
-				Message: "first name is required",
-				Code:    http.StatusBadRequest,
+			json.NewEncoder(w).Encode(Response{
+				Err:    "first name is required",
+				Status: http.StatusBadRequest,
 			})
 		}
 
 		if req.LastName == "" {
 			w.WriteHeader(http.StatusBadRequest)
-			json.NewEncoder(w).Encode(ErrorResponse{
-				Message: "last name is required",
-				Code:    http.StatusBadRequest,
+			json.NewEncoder(w).Encode(Response{
+				Err:    "last name is required",
+				Status: http.StatusBadRequest,
 			})
 			return
 		}
-		println("Create User Endpoint Called")
-		//json.NewEncoder(w).Encode(req)
+
+		user, err := s.Create(req.FirstName, req.LastName, req.Email, req.Phone)
+		if err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			json.NewEncoder(w).Encode(&Response{Status: http.StatusBadRequest, Err: err.Error()})
+			return
+		}
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(user)
 	}
 }
 
-func makeGetUser() Controller {
+func makeGetUser(s Service) Controller {
 	return func(w http.ResponseWriter, r *http.Request) {
-		fmt.Println("Get User Endpoint Called")
-		json.NewEncoder(w).Encode(map[string]bool{"ok": true})
+		path := mux.Vars(r)
+		id := path["id"]
+
+		user, err := s.GetUsers(id)
+		if err != nil {
+			w.WriteHeader(http.StatusNotFound)
+			json.NewEncoder(w).Encode(&Response{Status: http.StatusNotFound, Err: err.Error()})
+			return
+		}
+		json.NewEncoder(w).Encode(user)
 	}
 }
 
-func makeGetAllUser() Controller {
+func makeGetAllUser(s Service) Controller {
 	return func(w http.ResponseWriter, r *http.Request) {
-		fmt.Println("All User Endpoint Called")
-		json.NewEncoder(w).Encode(map[string]bool{"ok": true})
+		users, err := s.GetallUsers()
+		if err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			json.NewEncoder(w).Encode(Response{
+				Err:    err.Error(),
+				Status: http.StatusBadRequest,
+			})
+			return
+		}
+		json.NewEncoder(w).Encode(users)
 	}
 }
 
-func makeUpdateUser() Controller {
+func makeUpdateUser(s Service) Controller {
 	return func(w http.ResponseWriter, r *http.Request) {
 		fmt.Println("Update User Endpoint Called")
 		json.NewEncoder(w).Encode(map[string]bool{"ok": true})
 	}
 }
 
-func makeDeleteUser() Controller {
+func makeDeleteUser(s Service) Controller {
 	return func(w http.ResponseWriter, r *http.Request) {
 		fmt.Println("Delete User Endpoint Called")
 		json.NewEncoder(w).Encode(map[string]bool{"ok": true})

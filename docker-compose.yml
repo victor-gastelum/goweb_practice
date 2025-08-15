@@ -1,0 +1,19 @@
+
+services:
+  goweb_practice_db:
+    container_name: goweb_practice_db
+    build:
+      context: ./.docker/postgres
+      dockerfile: Dockerfile
+    environment:
+      POSTGRES_USER: root
+      POSTGRES_PASSWORD: root
+      POSTGRES_DB: goweb_practice
+    ports:
+      - "3320:5432" # Puerto externo 3320 -> interno 5432
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./.docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+
+volumes:
+  postgres_data:
